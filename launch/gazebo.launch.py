@@ -29,7 +29,9 @@ def generate_launch_description():
     spawnModelNodeGazebo=Node(
         package='ros_gz_sim',
         executable='create',
-        arguments=['-name',robotXacroName,'-topic','robot_description'],
+        # base_link is at wheel-axle height (wheels/caster reach 0.05 m below it),
+        # so spawn slightly above the ground instead of at z=0 (which buries the wheels)
+        arguments=['-name',robotXacroName,'-topic','robot_description','-z','0.06'],
         output='screen',
     )
 
@@ -52,7 +54,8 @@ def generate_launch_description():
     rviz2=Node(
         package="rviz2",
         executable="rviz2",
-        arguments=['-d',rviz_config_path])
+        arguments=['-d',rviz_config_path],
+        parameters=[{'use_sim_time':True}])
     
     '''map_tf=Node(
         package="tf2_ros",
