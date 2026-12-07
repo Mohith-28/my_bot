@@ -30,7 +30,8 @@
     <sensor name="laser" type="gpu_lidar">
         <pose>0 0 0 0 0 0</pose>
         <visualize>false</visualize>
-        <update_rate>10</update_rate>
+        <!-- Modelled on an RPLidar A1 (0.15 to 12 m range, 5.5 to 10 Hz, about 1 cm noise) -->
+        <update_rate>8</update_rate>
         <lidar>
             <scan>
                 <horizontal>
@@ -40,10 +41,15 @@
                 </horizontal>
             </scan>
             <range>
-                <min>0.3</min>
+                <min>0.15</min>
                 <max>12</max>
                 <resolution>0.01</resolution>
             </range>
+            <noise>
+                <type>gaussian</type>
+                <mean>0.0</mean>
+                <stddev>0.01</stddev>
+            </noise>
         </lidar>
 
         <topic>scan</topic>

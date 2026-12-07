@@ -22,7 +22,7 @@ find_package(ament_cmake REQUIRED)
 # find_package(<dependency> REQUIRED)
 
 install(
-  DIRECTORY launch description parameters
+  DIRECTORY config description launch parameters worlds
   DESTINATION share/${PROJECT_NAME}
 )
 if(BUILD_TESTING)
@@ -35,10 +35,5 @@ if(BUILD_TESTING)
   #set(ament_cmake_cpplint_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
 endif()
-
-install(
-  DIRECTORY config description launch worlds
-  DESTINATION share/${PROJECT_NAME}
-)
 
 ament_package()

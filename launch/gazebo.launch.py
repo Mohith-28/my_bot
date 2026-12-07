@@ -3,6 +3,8 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 import xacro
 
@@ -51,10 +53,26 @@ def generate_launch_description():
         output='screen'
     )
 
+    # slam_enable:=true starts slam_toolbox (online async) together with the simulation
+    slam_enable=LaunchConfiguration('slam_enable')
+    declareSlamEnable=DeclareLaunchArgument(
+        'slam_enable',
+        default_value='false',
+        description='Start slam_toolbox (online async mapping) with the simulation')
+
+    slam_params=os.path.join(get_package_share_directory(namePackage),'config','mapper_params_online_async.yaml')
+    slamLaunch=IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('slam_toolbox'),'launch','online_async_launch.py')),
+        launch_arguments={'slam_params_file':slam_params,'use_sim_time':'true'}.items(),
+        condition=IfCondition(slam_enable))
+
+    # The map frame only exists while SLAM runs, so RViz uses map with SLAM and odom without it
+    rvizFixedFrame=PythonExpression(["'map' if '", slam_enable, "'.lower() == 'true' else 'odom'"])
+
     rviz2=Node(
         package="rviz2",
         executable="rviz2",
-        arguments=['-d',rviz_config_path],
+        arguments=['-d',rviz_config_path,'-f',rvizFixedFrame],
         parameters=[{'use_sim_time':True}])
     
     '''map_tf=Node(
@@ -66,11 +84,13 @@ def generate_launch_description():
 
     LaunchDescriptionObject=LaunchDescription()
 
+    LaunchDescriptionObject.add_action(declareSlamEnable)
     LaunchDescriptionObject.add_action(gazeboLaunch)
 
     LaunchDescriptionObject.add_action(spawnModelNodeGazebo)
     LaunchDescriptionObject.add_action(nodeRobotStatePublisher)
     LaunchDescriptionObject.add_action(start_gazebo_ros_bridge_cmd)
+    LaunchDescriptionObject.add_action(slamLaunch)
     LaunchDescriptionObject.add_action(rviz2)
     #LaunchDescriptionObject.add_action(map_tf)
 
