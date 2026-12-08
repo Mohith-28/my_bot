@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-jazzy-teleop-twist-keyboard \
         ros-jazzy-slam-toolbox \
         ros-jazzy-nav2-map-server \
+        ros-jazzy-robot-localization \
         ros-dev-tools \
         mesa-utils \
     && rm -rf /var/lib/apt/lists/*

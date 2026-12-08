@@ -3,7 +3,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 import xacro
@@ -53,6 +53,37 @@ def generate_launch_description():
         output='screen'
     )
 
+    # use_ekf:=true (default) fuses wheel odometry with the IMU gyro in robot_localization,
+    # which then publishes odom -> base_link. use_ekf:=false uses Gazebo's wheel odometry TF.
+    use_ekf=LaunchConfiguration('use_ekf')
+    declareUseEkf=DeclareLaunchArgument(
+        'use_ekf',
+        default_value='true',
+        description='Fuse wheel odometry and IMU with an EKF (robot_localization)')
+
+    wheelOdomCovariance=Node(
+        package=namePackage,
+        executable='wheel_odom_covariance.py',
+        output='screen',
+        parameters=[{'use_sim_time':True}],
+        condition=IfCondition(use_ekf))
+
+    ekfNode=Node(
+        package='robot_localization',
+        executable='ekf_node',
+        name='ekf_filter_node',
+        output='screen',
+        parameters=[os.path.join(get_package_share_directory(namePackage),'config','ekf.yaml')],
+        condition=IfCondition(use_ekf))
+
+    wheelTfBridge=Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        name='wheel_tf_bridge',
+        arguments=['/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V'],
+        output='screen',
+        condition=UnlessCondition(use_ekf))
+
     # slam_enable:=true starts slam_toolbox (online async) together with the simulation
     slam_enable=LaunchConfiguration('slam_enable')
     declareSlamEnable=DeclareLaunchArgument(
@@ -85,11 +116,15 @@ def generate_launch_description():
     LaunchDescriptionObject=LaunchDescription()
 
     LaunchDescriptionObject.add_action(declareSlamEnable)
+    LaunchDescriptionObject.add_action(declareUseEkf)
     LaunchDescriptionObject.add_action(gazeboLaunch)
 
     LaunchDescriptionObject.add_action(spawnModelNodeGazebo)
     LaunchDescriptionObject.add_action(nodeRobotStatePublisher)
     LaunchDescriptionObject.add_action(start_gazebo_ros_bridge_cmd)
+    LaunchDescriptionObject.add_action(wheelOdomCovariance)
+    LaunchDescriptionObject.add_action(ekfNode)
+    LaunchDescriptionObject.add_action(wheelTfBridge)
     LaunchDescriptionObject.add_action(slamLaunch)
     LaunchDescriptionObject.add_action(rviz2)
     #LaunchDescriptionObject.add_action(map_tf)

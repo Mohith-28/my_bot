@@ -16,11 +16,8 @@
   gz_type_name: "gz.msgs.Odometry"
   direction: GZ_TO_ROS
 
-- ros_topic_name: "tf"
-  gz_topic_name: "tf"
-  ros_type_name: "tf2_msgs/msg/TFMessage"
-  gz_type_name: "gz.msgs.Pose_V"
-  direction: GZ_TO_ROS
+# tf (Gazebo's wheel-odometry odom -> base_link) is bridged in gazebo.launch.py,
+# only when use_ekf is false; with the EKF, robot_localization publishes that transform.
 
 - ros_topic_name: "cmd_vel"
   gz_topic_name: "cmd_vel"
@@ -34,8 +31,8 @@
   gz_type_name: "gz.msgs.LaserScan"
   direction: GZ_TO_ROS
 
-
-
-
-
-
+- ros_topic_name: "/imu"
+  gz_topic_name: "/imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "gz.msgs.IMU"
+  direction: GZ_TO_ROS
