@@ -27,7 +27,9 @@ install(
 )
 
 install(
-  PROGRAMS scripts/wheel_odom_covariance.py
+  PROGRAMS
+    scripts/wheel_odom_covariance.py
+    scripts/frontier_explorer.py
   DESTINATION lib/${PROJECT_NAME}
 )
 if(BUILD_TESTING)

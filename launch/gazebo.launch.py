@@ -4,7 +4,7 @@ from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.conditions import IfCondition, UnlessCondition
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration, PythonExpression, PathJoinSubstitution
 from launch_ros.actions import Node
 import xacro
 
@@ -15,8 +15,13 @@ def generate_launch_description():
 
     modelFileRelativePath="description/robot.urdf.xacro"
     pathModelFile = os.path.join(get_package_share_directory(namePackage),modelFileRelativePath)
-    worldFileRelativePath="worlds/box_world.sdf"
-    pathWorldFile= os.path.join(get_package_share_directory(namePackage),worldFileRelativePath)
+    # world:=<file> picks a world from this package's worlds/ folder (default box_world.sdf)
+    world=LaunchConfiguration('world')
+    declareWorld=DeclareLaunchArgument(
+        'world',
+        default_value='box_world.sdf',
+        description='World file name in my_bot/worlds (e.g. box_world.sdf, maze_test.sdf)')
+    pathWorldFile=PathJoinSubstitution([get_package_share_directory(namePackage),'worlds',world])
     
     rvizRelativePath='config/view.rviz'
     rviz_config_path=os.path.join(get_package_share_directory(namePackage),rvizRelativePath)
@@ -25,7 +30,7 @@ def generate_launch_description():
 
     gazebo_rosPackageLaunch=PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('ros_gz_sim'),'launch','gz_sim.launch.py'))
 
-    gazeboLaunch=IncludeLaunchDescription(gazebo_rosPackageLaunch,launch_arguments={'gz_args':[f"{pathWorldFile} -r"],'on_exit_shutdown':'true'}.items())
+    gazeboLaunch=IncludeLaunchDescription(gazebo_rosPackageLaunch,launch_arguments={'gz_args':[pathWorldFile,' -r'],'on_exit_shutdown':'true'}.items())
 
 
     spawnModelNodeGazebo=Node(
@@ -91,14 +96,35 @@ def generate_launch_description():
         default_value='false',
         description='Start slam_toolbox (online async mapping) with the simulation')
 
+    # nav_enable:=true starts Nav2 and the frontier explorer (idle until /explore/start).
+    # Nav2 needs the map frame, so it also starts SLAM even if slam_enable is false.
+    nav_enable=LaunchConfiguration('nav_enable')
+    declareNavEnable=DeclareLaunchArgument(
+        'nav_enable',
+        default_value='false',
+        description='Start Nav2 and the frontier explorer (also starts SLAM)')
+
+    slamRequired=PythonExpression(["'", slam_enable, "'.lower() == 'true' or '", nav_enable, "'.lower() == 'true'"])
+
     slam_params=os.path.join(get_package_share_directory(namePackage),'config','mapper_params_online_async.yaml')
     slamLaunch=IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('slam_toolbox'),'launch','online_async_launch.py')),
         launch_arguments={'slam_params_file':slam_params,'use_sim_time':'true'}.items(),
-        condition=IfCondition(slam_enable))
+        condition=IfCondition(slamRequired))
+
+    navigationLaunch=IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(get_package_share_directory(namePackage),'launch','navigation.launch.py')),
+        condition=IfCondition(nav_enable))
+
+    frontierExplorer=Node(
+        package=namePackage,
+        executable='frontier_explorer.py',
+        output='screen',
+        parameters=[os.path.join(get_package_share_directory(namePackage),'config','explore.yaml')],
+        condition=IfCondition(nav_enable))
 
     # The map frame only exists while SLAM runs, so RViz uses map with SLAM and odom without it
-    rvizFixedFrame=PythonExpression(["'map' if '", slam_enable, "'.lower() == 'true' else 'odom'"])
+    rvizFixedFrame=PythonExpression(["'map' if (", slamRequired, ") else 'odom'"])
 
     rviz2=Node(
         package="rviz2",
@@ -115,8 +141,10 @@ def generate_launch_description():
 
     LaunchDescriptionObject=LaunchDescription()
 
+    LaunchDescriptionObject.add_action(declareWorld)
     LaunchDescriptionObject.add_action(declareSlamEnable)
     LaunchDescriptionObject.add_action(declareUseEkf)
+    LaunchDescriptionObject.add_action(declareNavEnable)
     LaunchDescriptionObject.add_action(gazeboLaunch)
 
     LaunchDescriptionObject.add_action(spawnModelNodeGazebo)
@@ -126,6 +154,8 @@ def generate_launch_description():
     LaunchDescriptionObject.add_action(ekfNode)
     LaunchDescriptionObject.add_action(wheelTfBridge)
     LaunchDescriptionObject.add_action(slamLaunch)
+    LaunchDescriptionObject.add_action(navigationLaunch)
+    LaunchDescriptionObject.add_action(frontierExplorer)
     LaunchDescriptionObject.add_action(rviz2)
     #LaunchDescriptionObject.add_action(map_tf)
 

@@ -1,0 +1,68 @@
+# Explorer (scripts/frontier_explorer.py). Idle until /explore/start is called.
+frontier_explorer:
+  ros__parameters:
+    use_sim_time: true
+    global_frame: map
+    robot_base_frame: base_link
+    planner_frequency: 1.0          # Hz, how often goals are re-evaluated
+
+    # nbv     = next-best-view: go where the most unknown area becomes visible, weighed by
+    #           real driving distance, heading and staying in the current room (default)
+    # nearest = original: drive onto the nearest/biggest frontier (kept for comparison)
+    strategy: nearest   # TEMPORARY for the V1 comparison run, set back to nbv
+
+    # ---------------------------------------------------------------- shared
+    min_frontier_size: 0.3          # m, ignore shorter frontiers (noise, small gaps)
+    # m, never pick a goal closer than this to the robot. Frontiers that close are usually
+    # the LiDAR blind zone around the robot's own body (0.15 m min range + chassis).
+    min_goal_distance: 0.6
+    # Only explore within this distance of the start point. 0 = unlimited.
+    # Set a value (e.g. 6.0) for open worlds without walls, or frontiers never run out.
+    max_exploration_radius: 0.0     # m
+    blacklist_radius: 0.5           # m, skip goals this close to a failed one
+    progress_timeout: 30.0          # s, give up if the robot gets no closer for this long
+    progress_distance: 0.1          # m, the minimum improvement that counts as progress
+    goal_timeout: 120.0             # s, give up on any single goal after this long
+
+    return_to_start: true
+    return_skip_distance: 0.3       # m, don't bother returning if already this close to the start
+    # Saved via slam_toolbox when exploration completes, as <path>.pgm and <path>.yaml.
+    # Relative paths resolve against slam_toolbox's working directory, so use an absolute one.
+    # Empty = don't save.
+    save_map_path: ""
+
+    # ---------------------------------------------------------------- nbv
+    robot_radius: 0.25              # m, cells closer than this to an obstacle are not drivable
+    viewpoint_clearance: 0.35       # m, viewpoints need this much room (easy for Nav2 to reach)
+    viewpoint_spacing: 0.3          # m, grid spacing of candidate viewpoints
+    viewpoint_max_distance: 2.0     # m, viewpoints are at most this far from a frontier
+    max_viewpoints: 200             # evaluate only the nearest N (by path) per cycle, for speed
+
+    # Information gain: unknown area a 360 degree scan from the viewpoint would reveal.
+    # gain_range is shorter than the LiDAR's 12 m on purpose: far cells are seen at a
+    # glancing angle and only a few beams hit them, so they map poorly from far away.
+    gain_range: 4.0                 # m
+    gain_rays: 72                   # rays per viewpoint (every 5 degrees)
+    min_gain: 0.5                   # m^2, viewpoints revealing less are not worth visiting
+
+    # utility = gain * exp(-distance_decay * path_length) * heading factor * region factor
+    distance_decay: 0.3             # 1/m, higher = prefer nearby goals more strongly
+    heading_weight: 0.3             # a goal straight behind the robot scores (1 - this) x
+    # Region factor: viewpoints in the robot's current room score (1 + region_bonus) x,
+    # so the robot finishes a room before moving on (less backtracking later).
+    region_bonus: 2.0
+    region_door_width: 1.0          # m, openings up to about this wide separate rooms
+    min_region_area: 1.0            # m^2, smaller pieces don't count as rooms
+
+    # Switch to another viewpoint while driving only if it scores this many times higher
+    # than the current goal. Stops the robot flip-flopping between similar goals.
+    switch_ratio: 1.3
+    # s, after reaching a viewpoint wait this long for slam_toolbox to publish an updated
+    # map before judging whether its area was really seen. Keep >= map_update_interval.
+    reached_settle_time: 6.0
+
+    # ---------------------------------------------------------------- nearest
+    # cost = distance_weight * distance - size_weight * frontier length; lowest wins.
+    distance_weight: 1.0
+    size_weight: 0.5
+    explored_radius: 0.4            # m, the current goal counts as explored when no frontier is this close

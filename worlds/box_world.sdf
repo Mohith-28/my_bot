@@ -113,7 +113,7 @@
         <pose>0 0 0 0 0 0</pose>
         <enable_wind>false</enable_wind>
       </link>
-      <static>false</static>
+      <static>true</static>
       <self_collide>false</self_collide>
     </model>
     <model name='box_0'>
@@ -160,7 +160,7 @@
         <pose>0 0 0 0 0 0</pose>
         <enable_wind>false</enable_wind>
       </link>
-      <static>false</static>
+      <static>true</static>
       <self_collide>false</self_collide>
     </model>
     <model name='box_1'>
@@ -207,7 +207,7 @@
         <pose>0 0 0 0 0 0</pose>
         <enable_wind>false</enable_wind>
       </link>
-      <static>false</static>
+      <static>true</static>
       <self_collide>false</self_collide>
     </model>
     <model name='box_2'>
@@ -254,7 +254,7 @@
         <pose>0 0 0 0 0 0</pose>
         <enable_wind>false</enable_wind>
       </link>
-      <static>false</static>
+      <static>true</static>
       <self_collide>false</self_collide>
     </model>
     <model name='box_3'>
@@ -301,8 +301,65 @@
         <pose>0 0 0 0 0 0</pose>
         <enable_wind>false</enable_wind>
       </link>
-      <static>false</static>
+      <static>true</static>
       <self_collide>false</self_collide>
+    </model>
+    <!-- Perimeter walls so the map has a closed boundary and frontier exploration can finish.
+         Inner area: x -3.0..5.5, y -3.5..4.5 (8.5 m x 8 m), around the boxes and the spawn point at the origin.
+         0.1 m thick, 0.5 m tall (above the LiDAR scan plane). -->
+    <model name='perimeter_walls'>
+      <static>true</static>
+      <pose>1.25 0.5 0.25 0 0 0</pose>
+      <link name='walls_link'>
+        <collision name='wall_north_collision'>
+          <pose>0 4.05 0 0 0 0</pose>
+          <geometry><box><size>8.7 0.1 0.5</size></box></geometry>
+        </collision>
+        <visual name='wall_north_visual'>
+          <pose>0 4.05 0 0 0 0</pose>
+          <geometry><box><size>8.7 0.1 0.5</size></box></geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.6 0.6 0.6 1</diffuse>
+          </material>
+        </visual>
+        <collision name='wall_south_collision'>
+          <pose>0 -4.05 0 0 0 0</pose>
+          <geometry><box><size>8.7 0.1 0.5</size></box></geometry>
+        </collision>
+        <visual name='wall_south_visual'>
+          <pose>0 -4.05 0 0 0 0</pose>
+          <geometry><box><size>8.7 0.1 0.5</size></box></geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.6 0.6 0.6 1</diffuse>
+          </material>
+        </visual>
+        <collision name='wall_east_collision'>
+          <pose>4.3 0 0 0 0 0</pose>
+          <geometry><box><size>0.1 8.0 0.5</size></box></geometry>
+        </collision>
+        <visual name='wall_east_visual'>
+          <pose>4.3 0 0 0 0 0</pose>
+          <geometry><box><size>0.1 8.0 0.5</size></box></geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.6 0.6 0.6 1</diffuse>
+          </material>
+        </visual>
+        <collision name='wall_west_collision'>
+          <pose>-4.3 0 0 0 0 0</pose>
+          <geometry><box><size>0.1 8.0 0.5</size></box></geometry>
+        </collision>
+        <visual name='wall_west_visual'>
+          <pose>-4.3 0 0 0 0 0</pose>
+          <geometry><box><size>0.1 8.0 0.5</size></box></geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.6 0.6 0.6 1</diffuse>
+          </material>
+        </visual>
+      </link>
     </model>
     <light name='sun' type='directional'>
       <pose>0 0 10 0 0 0</pose>
