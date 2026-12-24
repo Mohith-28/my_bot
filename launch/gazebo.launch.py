@@ -30,7 +30,15 @@ def generate_launch_description():
 
     gazebo_rosPackageLaunch=PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('ros_gz_sim'),'launch','gz_sim.launch.py'))
 
-    gazeboLaunch=IncludeLaunchDescription(gazebo_rosPackageLaunch,launch_arguments={'gz_args':[pathWorldFile,' -r'],'on_exit_shutdown':'true'}.items())
+    # headless:=true runs only the Gazebo server (no GUI window), which saves a lot of CPU
+    headless=LaunchConfiguration('headless')
+    declareHeadless=DeclareLaunchArgument(
+        'headless',
+        default_value='false',
+        description='Run Gazebo without its GUI (server only)')
+    serverOnlyFlag=PythonExpression(["' -s' if '", headless, "'.lower() == 'true' else ''"])
+
+    gazeboLaunch=IncludeLaunchDescription(gazebo_rosPackageLaunch,launch_arguments={'gz_args':[pathWorldFile,' -r',serverOnlyFlag],'on_exit_shutdown':'true'}.items())
 
 
     spawnModelNodeGazebo=Node(
@@ -126,11 +134,19 @@ def generate_launch_description():
     # The map frame only exists while SLAM runs, so RViz uses map with SLAM and odom without it
     rvizFixedFrame=PythonExpression(["'map' if (", slamRequired, ") else 'odom'"])
 
+    # rviz:=false skips RViz (saves CPU, e.g. for benchmark runs)
+    rviz=LaunchConfiguration('rviz')
+    declareRviz=DeclareLaunchArgument(
+        'rviz',
+        default_value='true',
+        description='Start RViz')
+
     rviz2=Node(
         package="rviz2",
         executable="rviz2",
         arguments=['-d',rviz_config_path,'-f',rvizFixedFrame],
-        parameters=[{'use_sim_time':True}])
+        parameters=[{'use_sim_time':True}],
+        condition=IfCondition(rviz))
     
     '''map_tf=Node(
         package="tf2_ros",
@@ -145,6 +161,8 @@ def generate_launch_description():
     LaunchDescriptionObject.add_action(declareSlamEnable)
     LaunchDescriptionObject.add_action(declareUseEkf)
     LaunchDescriptionObject.add_action(declareNavEnable)
+    LaunchDescriptionObject.add_action(declareHeadless)
+    LaunchDescriptionObject.add_action(declareRviz)
     LaunchDescriptionObject.add_action(gazeboLaunch)
 
     LaunchDescriptionObject.add_action(spawnModelNodeGazebo)

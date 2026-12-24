@@ -9,7 +9,7 @@ frontier_explorer:
     # nbv     = next-best-view: go where the most unknown area becomes visible, weighed by
     #           real driving distance, heading and staying in the current room (default)
     # nearest = original: drive onto the nearest/biggest frontier (kept for comparison)
-    strategy: nearest   # TEMPORARY for the V1 comparison run, set back to nbv
+    strategy: nbv
 
     # ---------------------------------------------------------------- shared
     min_frontier_size: 0.3          # m, ignore shorter frontiers (noise, small gaps)

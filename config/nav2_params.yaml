@@ -60,10 +60,10 @@ controller_server:
     # Much cheaper than the default MPPI controller and well suited to a diff-drive robot.
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.3           # below the 0.5 m/s limit, so mapping scans stay clean
-      lookahead_dist: 0.6
-      min_lookahead_dist: 0.3
-      max_lookahead_dist: 0.9
+      desired_linear_vel: 0.45          # below the 0.5 m/s limit, leaving headroom for the smoother
+      lookahead_dist: 0.8               # scaled up with the faster cruise speed
+      min_lookahead_dist: 0.4
+      max_lookahead_dist: 1.2
       lookahead_time: 1.5
       use_velocity_scaled_lookahead_dist: false
       transform_tolerance: 0.2
@@ -76,7 +76,7 @@ controller_server:
       regulated_linear_scaling_min_radius: 0.9
       regulated_linear_scaling_min_speed: 0.25
       use_rotate_to_heading: true       # turn on the spot first if the path starts behind the robot
-      rotate_to_heading_angular_vel: 1.0
+      rotate_to_heading_angular_vel: 1.5   # below the 2.0 rad/s limit
       rotate_to_heading_min_angle: 0.785
       max_angular_accel: 3.0
       allow_reversing: false

@@ -33,10 +33,11 @@
 <sdf version="1.6">
   <world name="office_rooms">
 
-    <physics name="1ms" type="ignored">
-      <max_step_size>0.001</max_step_size>
+    <!-- 2 ms steps (500 Hz) halve the physics cost compared with 1 ms; update rate x step = real-time factor 1 -->
+    <physics name="2ms" type="ignored">
+      <max_step_size>0.002</max_step_size>
       <real_time_factor>1</real_time_factor>
-      <real_time_update_rate>1000</real_time_update_rate>
+      <real_time_update_rate>500</real_time_update_rate>
     </physics>
 
     <!-- Listing any plugin disables Gazebo's default systems, so all needed ones are listed.
