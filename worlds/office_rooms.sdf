@@ -1,0 +1,348 @@
+<?xml version="1.0" ?>
+<!--
+  office_rooms.sdf: a 15 x 10 m single-floor office/flat for testing autonomous exploration.
+
+  The robot spawns at (0, 0) in the corridor, facing +x (east). From there it can see down the
+  corridor and only a little way through the doorways, so it has to drive into each room to
+  map it. Rooms connect through 0.9 m doorways (narrower than the explorer's
+  region_door_width, so each room is detected as its own region). The bedroom and lounge
+  also connect directly, which gives the map one loop.
+
+      y
+      5 +=====================+=====================+=====================+
+        |bed                  |        sofa         |                shelf|
+        |                     D      coffee         |      table          |
+        |desk   BEDROOM (NW)  |       LOUNGE (N)    |     STUDY (NE)      |
+   0.75 +========D============+===========D=========+==============D======+
+        |                     CORRIDOR      (0, 0) spawn  ->              |
+  -0.75 +=============D===================+=================D=============+
+        |shelf                            |    crate                      |
+        |      meeting table              |                 crate         |
+        |        MEETING ROOM (SW)        |      STORE ROOM (SE)          |
+     -5 +=================================+==============================C+
+       -7.5                -2.5          0          2.5                  7.5   x
+      (D = 0.9 m doorway, C = cabinet)
+
+  Doorway centres: corridor north wall x = -4.0, 1.0, 5.5; corridor south wall x = -3.0, 4.0;
+  bedroom-lounge wall y = 3.8.
+  Walls are 0.15 m thick and 1.0 m high; furniture is 0.45 to 1.0 m high, so everything is
+  above the LiDAR's scan plane. Furniture is flush against walls or at least 0.9 m away from
+  other objects, so there are no gaps the robot could get stuck in.
+  Walls and furniture are each one static model with several boxes (fewer entities for Gazebo).
+-->
+<sdf version="1.6">
+  <world name="office_rooms">
+
+    <!-- 2 ms steps (500 Hz) halve the physics cost compared with 1 ms; update rate x step = real-time factor 1 -->
+    <physics name="2ms" type="ignored">
+      <max_step_size>0.002</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <real_time_update_rate>500</real_time_update_rate>
+    </physics>
+
+    <!-- Listing any plugin disables Gazebo's default systems, so all needed ones are listed.
+         Sensors renders the gpu_lidar/camera; load it here (in the world) only, never in the
+         robot description: two Sensors systems crash Gazebo. -->
+    <plugin name="gz::sim::systems::Physics" filename="gz-sim-physics-system"/>
+    <plugin name="gz::sim::systems::UserCommands" filename="gz-sim-user-commands-system"/>
+    <plugin name="gz::sim::systems::SceneBroadcaster" filename="gz-sim-scene-broadcaster-system"/>
+    <plugin name="gz::sim::systems::Contact" filename="gz-sim-contact-system"/>
+    <plugin name="gz::sim::systems::Sensors" filename="gz-sim-sensors-system">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <!-- Imu runs the IMU sensor in the robot (separate from the rendering Sensors system) -->
+    <plugin name="gz::sim::systems::Imu" filename="gz-sim-imu-system"/>
+
+    <!-- Sun for lighting (inline: model://sun is a Gazebo Classic model, not found in Harmonic) -->
+    <light name="sun" type="directional">
+      <pose>0 0 10 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+    </light>
+
+    <!-- Ground plane (inline: model://ground_plane is not found in Harmonic) -->
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.8 0.8 0.8 1</ambient>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
+            <specular>0.8 0.8 0.8 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Walls: outer walls, corridor walls (with doorways) and room dividers -->
+    <model name="walls">
+      <static>true</static>
+      <link name="link">
+        <collision name="outer_north_collision">
+          <pose>0.0 5.0 0.5 0 0 0</pose>
+          <geometry><box><size>15.15 0.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="outer_north_visual">
+          <pose>0.0 5.0 0.5 0 0 0</pose>
+          <geometry><box><size>15.15 0.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="outer_south_collision">
+          <pose>0.0 -5.0 0.5 0 0 0</pose>
+          <geometry><box><size>15.15 0.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="outer_south_visual">
+          <pose>0.0 -5.0 0.5 0 0 0</pose>
+          <geometry><box><size>15.15 0.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="outer_east_collision">
+          <pose>7.5 0.0 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 10.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="outer_east_visual">
+          <pose>7.5 0.0 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 10.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="outer_west_collision">
+          <pose>-7.5 0.0 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 10.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="outer_west_visual">
+          <pose>-7.5 0.0 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 10.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="corridor_north_1_collision">
+          <pose>-5.975 0.75 0.5 0 0 0</pose>
+          <geometry><box><size>3.05 0.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="corridor_north_1_visual">
+          <pose>-5.975 0.75 0.5 0 0 0</pose>
+          <geometry><box><size>3.05 0.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="corridor_north_2_collision">
+          <pose>-1.5 0.75 0.5 0 0 0</pose>
+          <geometry><box><size>4.1 0.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="corridor_north_2_visual">
+          <pose>-1.5 0.75 0.5 0 0 0</pose>
+          <geometry><box><size>4.1 0.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="corridor_north_3_collision">
+          <pose>3.25 0.75 0.5 0 0 0</pose>
+          <geometry><box><size>3.6 0.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="corridor_north_3_visual">
+          <pose>3.25 0.75 0.5 0 0 0</pose>
+          <geometry><box><size>3.6 0.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="corridor_north_4_collision">
+          <pose>6.725 0.75 0.5 0 0 0</pose>
+          <geometry><box><size>1.55 0.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="corridor_north_4_visual">
+          <pose>6.725 0.75 0.5 0 0 0</pose>
+          <geometry><box><size>1.55 0.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="corridor_south_1_collision">
+          <pose>-5.475 -0.75 0.5 0 0 0</pose>
+          <geometry><box><size>4.05 0.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="corridor_south_1_visual">
+          <pose>-5.475 -0.75 0.5 0 0 0</pose>
+          <geometry><box><size>4.05 0.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="corridor_south_2_collision">
+          <pose>0.5 -0.75 0.5 0 0 0</pose>
+          <geometry><box><size>6.1 0.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="corridor_south_2_visual">
+          <pose>0.5 -0.75 0.5 0 0 0</pose>
+          <geometry><box><size>6.1 0.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="corridor_south_3_collision">
+          <pose>5.975 -0.75 0.5 0 0 0</pose>
+          <geometry><box><size>3.05 0.15 1.0</size></box></geometry>
+        </collision>
+        <visual name="corridor_south_3_visual">
+          <pose>5.975 -0.75 0.5 0 0 0</pose>
+          <geometry><box><size>3.05 0.15 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="divider_nw_n_1_collision">
+          <pose>-2.5 2.05 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 2.6 1.0</size></box></geometry>
+        </collision>
+        <visual name="divider_nw_n_1_visual">
+          <pose>-2.5 2.05 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 2.6 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="divider_nw_n_2_collision">
+          <pose>-2.5 4.625 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 0.75 1.0</size></box></geometry>
+        </collision>
+        <visual name="divider_nw_n_2_visual">
+          <pose>-2.5 4.625 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 0.75 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="divider_n_ne_1_collision">
+          <pose>2.5 2.875 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 4.25 1.0</size></box></geometry>
+        </collision>
+        <visual name="divider_n_ne_1_visual">
+          <pose>2.5 2.875 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 4.25 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+        <collision name="divider_sw_se_1_collision">
+          <pose>0.0 -2.875 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 4.25 1.0</size></box></geometry>
+        </collision>
+        <visual name="divider_sw_se_1_visual">
+          <pose>0.0 -2.875 0.5 0 0 0</pose>
+          <geometry><box><size>0.15 4.25 1.0</size></box></geometry>
+          <material><ambient>0.85 0.85 0.8 1</ambient><diffuse>0.85 0.85 0.8 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Furniture -->
+    <model name="furniture">
+      <static>true</static>
+      <link name="link">
+        <collision name="bed_collision">
+          <pose>-6.425 4.225 0.25 0 0 0</pose>
+          <geometry><box><size>2.0 1.4 0.5</size></box></geometry>
+        </collision>
+        <visual name="bed_visual">
+          <pose>-6.425 4.225 0.25 0 0 0</pose>
+          <geometry><box><size>2.0 1.4 0.5</size></box></geometry>
+          <material><ambient>0.3 0.45 0.6 1</ambient><diffuse>0.3 0.45 0.6 1</diffuse></material>
+        </visual>
+        <collision name="desk_nw_collision">
+          <pose>-7.125 1.425 0.375 0 0 0</pose>
+          <geometry><box><size>0.6 1.2 0.75</size></box></geometry>
+        </collision>
+        <visual name="desk_nw_visual">
+          <pose>-7.125 1.425 0.375 0 0 0</pose>
+          <geometry><box><size>0.6 1.2 0.75</size></box></geometry>
+          <material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse></material>
+        </visual>
+        <collision name="sofa_collision">
+          <pose>0.0 4.525 0.3 0 0 0</pose>
+          <geometry><box><size>2.0 0.8 0.6</size></box></geometry>
+        </collision>
+        <visual name="sofa_visual">
+          <pose>0.0 4.525 0.3 0 0 0</pose>
+          <geometry><box><size>2.0 0.8 0.6</size></box></geometry>
+          <material><ambient>0.3 0.45 0.6 1</ambient><diffuse>0.3 0.45 0.6 1</diffuse></material>
+        </visual>
+        <collision name="coffee_table_collision">
+          <pose>0.0 2.9 0.225 0 0 0</pose>
+          <geometry><box><size>1.0 0.6 0.45</size></box></geometry>
+        </collision>
+        <visual name="coffee_table_visual">
+          <pose>0.0 2.9 0.225 0 0 0</pose>
+          <geometry><box><size>1.0 0.6 0.45</size></box></geometry>
+          <material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse></material>
+        </visual>
+        <collision name="shelf_ne_collision">
+          <pose>7.225 3.0 0.5 0 0 0</pose>
+          <geometry><box><size>0.4 1.8 1.0</size></box></geometry>
+        </collision>
+        <visual name="shelf_ne_visual">
+          <pose>7.225 3.0 0.5 0 0 0</pose>
+          <geometry><box><size>0.4 1.8 1.0</size></box></geometry>
+          <material><ambient>0.25 0.25 0.3 1</ambient><diffuse>0.25 0.25 0.3 1</diffuse></material>
+        </visual>
+        <collision name="table_ne_collision">
+          <pose>4.5 3.0 0.375 0 0 0</pose>
+          <geometry><box><size>1.0 1.0 0.75</size></box></geometry>
+        </collision>
+        <visual name="table_ne_visual">
+          <pose>4.5 3.0 0.375 0 0 0</pose>
+          <geometry><box><size>1.0 1.0 0.75</size></box></geometry>
+          <material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse></material>
+        </visual>
+        <collision name="meeting_table_collision">
+          <pose>-4.5 -3.0 0.375 0 0 0</pose>
+          <geometry><box><size>1.6 0.9 0.75</size></box></geometry>
+        </collision>
+        <visual name="meeting_table_visual">
+          <pose>-4.5 -3.0 0.375 0 0 0</pose>
+          <geometry><box><size>1.6 0.9 0.75</size></box></geometry>
+          <material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse></material>
+        </visual>
+        <collision name="shelf_sw_collision">
+          <pose>-7.225 -3.0 0.5 0 0 0</pose>
+          <geometry><box><size>0.4 2.0 1.0</size></box></geometry>
+        </collision>
+        <visual name="shelf_sw_visual">
+          <pose>-7.225 -3.0 0.5 0 0 0</pose>
+          <geometry><box><size>0.4 2.0 1.0</size></box></geometry>
+          <material><ambient>0.25 0.25 0.3 1</ambient><diffuse>0.25 0.25 0.3 1</diffuse></material>
+        </visual>
+        <collision name="crate_1_collision">
+          <pose>2.0 -3.5 0.4 0 0 0</pose>
+          <geometry><box><size>0.8 0.8 0.8</size></box></geometry>
+        </collision>
+        <visual name="crate_1_visual">
+          <pose>2.0 -3.5 0.4 0 0 0</pose>
+          <geometry><box><size>0.8 0.8 0.8</size></box></geometry>
+          <material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse></material>
+        </visual>
+        <collision name="crate_2_collision">
+          <pose>5.5 -2.5 0.4 0 0 0</pose>
+          <geometry><box><size>0.8 0.8 0.8</size></box></geometry>
+        </collision>
+        <visual name="crate_2_visual">
+          <pose>5.5 -2.5 0.4 0 0 0</pose>
+          <geometry><box><size>0.8 0.8 0.8</size></box></geometry>
+          <material><ambient>0.55 0.35 0.2 1</ambient><diffuse>0.55 0.35 0.2 1</diffuse></material>
+        </visual>
+        <collision name="cabinet_se_collision">
+          <pose>7.225 -4.525 0.5 0 0 0</pose>
+          <geometry><box><size>0.4 0.8 1.0</size></box></geometry>
+        </collision>
+        <visual name="cabinet_se_visual">
+          <pose>7.225 -4.525 0.5 0 0 0</pose>
+          <geometry><box><size>0.4 0.8 1.0</size></box></geometry>
+          <material><ambient>0.25 0.25 0.3 1</ambient><diffuse>0.25 0.25 0.3 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>

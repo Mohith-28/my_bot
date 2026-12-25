@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+<!-- IMU mounted inside the chassis, directly above the wheel axle centre (base_link x=0, y=0) -->
+<joint name="imu_joint" type="fixed">
+    <parent link="chassis"/>
+    <child link="imu_link"/>
+    <origin xyz="0.1 0 0.05" rpy="0 0 0"/>
+</joint>
+
+<link name="imu_link">
+    <visual>
+        <geometry>
+            <box size="0.02 0.02 0.005"/>
+        </geometry>
+        <material name="red"/>
+    </visual>
+</link>
+
+<!-- Modelled on a low-cost MEMS IMU such as the MPU-6050 (gyro + accelerometer, no magnetometer).
+     Gyro noise and a slowly drifting bias are what the EKF has to cope with on real hardware.
+     Needs the gz-sim-imu-system plugin in the world file. -->
+<gazebo reference="imu_link">
+    <sensor name="imu" type="imu">
+        <always_on>true</always_on>
+        <update_rate>100</update_rate>
+        <topic>imu</topic>
+        <gz_frame_id>imu_link</gz_frame_id>
+        <imu>
+            <!-- A 6-axis IMU cannot measure absolute heading, so don't publish an orientation -->
+            <enable_orientation>false</enable_orientation>
+            <angular_velocity>
+                <x><noise type="gaussian"><mean>0</mean><stddev>0.003</stddev><bias_mean>0.0002</bias_mean><bias_stddev>0.0001</bias_stddev><dynamic_bias_stddev>0.00005</dynamic_bias_stddev><dynamic_bias_correlation_time>400</dynamic_bias_correlation_time></noise></x>
+                <y><noise type="gaussian"><mean>0</mean><stddev>0.003</stddev><bias_mean>0.0002</bias_mean><bias_stddev>0.0001</bias_stddev><dynamic_bias_stddev>0.00005</dynamic_bias_stddev><dynamic_bias_correlation_time>400</dynamic_bias_correlation_time></noise></y>
+                <z><noise type="gaussian"><mean>0</mean><stddev>0.003</stddev><bias_mean>0.0002</bias_mean><bias_stddev>0.0001</bias_stddev><dynamic_bias_stddev>0.00005</dynamic_bias_stddev><dynamic_bias_correlation_time>400</dynamic_bias_correlation_time></noise></z>
+            </angular_velocity>
+            <linear_acceleration>
+                <x><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev><bias_mean>0.01</bias_mean><bias_stddev>0.005</bias_stddev></noise></x>
+                <y><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev><bias_mean>0.01</bias_mean><bias_stddev>0.005</bias_stddev></noise></y>
+                <z><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev><bias_mean>0.01</bias_mean><bias_stddev>0.005</bias_stddev></noise></z>
+            </linear_acceleration>
+        </imu>
+    </sensor>
+</gazebo>
+
+</robot>

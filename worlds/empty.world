@@ -17,6 +17,8 @@
     <plugin name="gz::sim::systems::Sensors" filename="gz-sim-sensors-system">
       <render_engine>ogre2</render_engine>
     </plugin>
+    <!-- Imu runs the IMU sensor in the robot (separate from the rendering Sensors system) -->
+    <plugin name="gz::sim::systems::Imu" filename="gz-sim-imu-system"/>
 
     <!-- A global light source (inline: model://sun is a Gazebo Classic model, not found in Harmonic) -->
     <light name="sun" type="directional">
