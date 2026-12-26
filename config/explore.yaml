@@ -26,10 +26,15 @@ frontier_explorer:
 
     return_to_start: true
     return_skip_distance: 0.3       # m, don't bother returning if already this close to the start
-    # Saved via slam_toolbox when exploration completes, as <path>.pgm and <path>.yaml.
-    # Relative paths resolve against slam_toolbox's working directory, so use an absolute one.
+    # Map files: <path>.pgm/.yaml (Nav2 map) and <path>.posegraph/.data (slam_toolbox pose
+    # graph). Saved when exploration completes, on /explore/stop, every autosave_period while
+    # exploring, on Ctrl+C during a run (.pgm/.yaml only) and on /explore/save_map. Use an
+    # absolute path; missing folders are created. Each save overwrites the previous files.
     # Empty = don't save.
+    # gazebo.launch.py overrides this with its map_path argument, the world's one saved map
+    # (default: maps/<world name> in this package's source folder).
     save_map_path: ""
+    autosave_period: 60.0           # s (sim time), save while exploring this often; 0 = off
 
     # ---------------------------------------------------------------- nbv
     robot_radius: 0.25              # m, cells closer than this to an obstacle are not drivable

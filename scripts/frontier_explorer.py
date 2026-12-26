@@ -5,8 +5,9 @@ A frontier is a free map cell next to an unknown cell, the edge of what the robo
 seen. Exploring until no reachable frontier is left maps the whole reachable area.
 
 The node is idle until started:
-    ros2 service call /explore/start std_srvs/srv/Trigger
-    ros2 service call /explore/stop  std_srvs/srv/Trigger
+    ros2 service call /explore/start    std_srvs/srv/Trigger
+    ros2 service call /explore/stop     std_srvs/srv/Trigger
+    ros2 service call /explore/save_map std_srvs/srv/Trigger   (save the map now)
 
 Two strategies, chosen with the 'strategy' parameter:
 
@@ -40,13 +41,27 @@ Both strategies blacklist goals Nav2 can't reach or that make no progress. When 
 is left to explore the node logs a summary (time, distance driven, mapped area), saves
 the map if save_map_path is set, and optionally drives back to where it started.
 
+Map saving (to save_map_path) happens
+  1. when exploration completes,
+  2. when /explore/stop is called,
+  3. every autosave_period seconds while exploring, so the pose graph (which the next
+     session continues from) is never far behind,
+  4. on Ctrl+C / shutdown while exploration is still running, so progress is not lost,
+  5. whenever /explore/save_map is called.
+It writes two sets of files next to each other:
+  <path>.pgm + <path>.yaml          occupancy grid for Nav2's map_server (+ AMCL), written
+                                    by this node from the latest /map
+  <path>.posegraph + <path>.data    slam_toolbox's pose graph (for slam_toolbox's
+                                    localization mode), via slam_toolbox/serialize_map.
+                                    Skipped on shutdown: slam_toolbox is stopping too.
+
 Topics
   sub  /map                    nav_msgs/OccupancyGrid
   pub  /explore/frontiers      visualization_msgs/MarkerArray
                                (frontiers, viewpoints coloured by utility, goal, blacklist)
   pub  /explore/status         std_msgs/String (idle, exploring, returning, complete, stopped)
 Services
-  /explore/start, /explore/stop   std_srvs/Trigger
+  /explore/start, /explore/stop, /explore/save_map   std_srvs/Trigger
 Action client
   /navigate_to_pose            nav2_msgs/NavigateToPose
 """
@@ -58,8 +73,12 @@ from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 
+import os
+
 import rclpy
 from rclpy.action import ActionClient
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
@@ -69,7 +88,7 @@ from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import Point, PoseStamped
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import OccupancyGrid
-from slam_toolbox.srv import SaveMap
+from slam_toolbox.srv import SerializePoseGraph
 from std_msgs.msg import ColorRGBA, String
 from std_srvs.srv import Trigger
 from visualization_msgs.msg import Marker, MarkerArray
@@ -84,6 +103,49 @@ OCCUPIED_THRESHOLD = 50     # occupancy >= this is an obstacle (slam_toolbox use
 NEAR_ROBOT_RADIUS = 0.6     # m, cells this close to the robot count as drivable even if unknown
                             # (the LiDAR can't see the floor right around the robot's body)
 GAIN_CHUNK = 50             # viewpoints ray-cast per batch, to bound memory use
+
+
+# map_server conventions (trinary mode): cells at or above occupied_thresh are walls,
+# at or below free_thresh are free, anything else (and -1) is unknown.
+OCCUPIED_THRESH = 0.65
+FREE_THRESH = 0.25
+
+
+def write_map_files(grid_msg, path):
+    """Write an OccupancyGrid as <path>.pgm + <path>.yaml in the format of Nav2's map_saver.
+
+    Done here instead of through slam_toolbox so it also works on shutdown, when
+    slam_toolbox is stopping as well. Each file is written to a temporary name first and
+    then renamed, so an interrupted save never leaves a broken map behind.
+    """
+    info = grid_msg.info
+    data = np.asarray(grid_msg.data, dtype=np.int16).reshape(info.height, info.width)
+    image = np.full(data.shape, 205, dtype=np.uint8)                 # unknown: grey
+    image[(data >= 0) & (data <= FREE_THRESH * 100)] = 254           # free: white
+    image[data >= OCCUPIED_THRESH * 100] = 0                         # occupied: black
+    image = np.flipud(image)                    # the image's first row is the map's top (max y)
+
+    header = f'P5\n# CREATOR: frontier_explorer.py {info.resolution:.3f} m/pix\n' \
+             f'{info.width} {info.height}\n255\n'
+    write_atomically(path + '.pgm', header.encode('ascii') + image.tobytes())
+
+    q = info.origin.orientation
+    yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+    yaml_text = (f'image: {os.path.basename(path)}.pgm\n'
+                 f'mode: trinary\n'
+                 f'resolution: {info.resolution}\n'
+                 f'origin: [{info.origin.position.x}, {info.origin.position.y}, {yaw}]\n'
+                 f'negate: 0\n'
+                 f'occupied_thresh: {OCCUPIED_THRESH}\n'
+                 f'free_thresh: {FREE_THRESH}\n')
+    write_atomically(path + '.yaml', yaml_text.encode('ascii'))
+
+
+def write_atomically(filename, content):
+    temporary = filename + '.tmp'
+    with open(temporary, 'wb') as file:
+        file.write(content)
+    os.replace(temporary, filename)
 
 
 class GridMap:
@@ -145,6 +207,8 @@ class FrontierExplorer(Node):
         self.return_to_start = p('return_to_start', True).value
         self.return_skip_distance = p('return_skip_distance', 0.3).value  # m
         self.save_map_path = p('save_map_path', '').value                 # '' = don't save
+        self.autosave_period = p('autosave_period', 60.0).value           # s, 0 = off
+        self.last_save_time = None
 
         # nearest strategy
         self.distance_weight = p('distance_weight', 1.0).value
@@ -200,10 +264,17 @@ class FrontierExplorer(Node):
         self.marker_pub = self.create_publisher(MarkerArray, 'explore/frontiers', 1)
 
         self.nav_client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
-        self.save_map_client = self.create_client(SaveMap, 'slam_toolbox/save_map')
+        # /explore/save_map waits (await) for slam_toolbox's reply. A waiting callback keeps
+        # its callback group locked, so the service and the reply each get their own group;
+        # in the default group they would block each other and the planning timer (deadlock).
+        self.serialize_client = self.create_client(
+            SerializePoseGraph, 'slam_toolbox/serialize_map',
+            callback_group=MutuallyExclusiveCallbackGroup())
 
         self.create_service(Trigger, 'explore/start', self.on_start)
         self.create_service(Trigger, 'explore/stop', self.on_stop)
+        self.create_service(Trigger, 'explore/save_map', self.on_save_map,
+                            callback_group=MutuallyExclusiveCallbackGroup())
         self.create_timer(self.planner_period, self.tick)
 
         self.set_state(IDLE)
@@ -236,6 +307,7 @@ class FrontierExplorer(Node):
         self.distance_driven = 0.0
         self.last_xy = robot
         self.goals_sent = 0
+        self.last_save_time = self.start_time
         self.set_state(EXPLORING)
         response.success, response.message = True, f'exploration started ({self.strategy})'
         self.get_logger().info(f'Exploration started at ({robot[0]:.2f}, {robot[1]:.2f}), '
@@ -248,8 +320,26 @@ class FrontierExplorer(Node):
             return response
         self.cancel_goal(CANCEL_STOP)
         self.set_state(IDLE, 'stopped')
-        response.success, response.message = True, 'exploration stopped'
         self.get_logger().info('Exploration stopped on request')
+        saved, message = self.save_map('stopped')
+        response.success = True
+        response.message = 'exploration stopped' + (f'; {message}' if saved else '')
+        return response
+
+    async def on_save_map(self, _request, response):
+        """Save the map now. Waits for slam_toolbox's pose graph result before answering
+        (an async callback, so the rest of the node keeps running meanwhile)."""
+        saved, message, pose_graph = self.save_map('requested', return_future=True)
+        if pose_graph is not None:
+            try:
+                result = await pose_graph
+                if result.result == SerializePoseGraph.Response.RESULT_SUCCESS:
+                    message += '; pose graph saved'
+                else:
+                    message += f'; pose graph FAILED (result code {result.result})'
+            except Exception as error:  # noqa: BLE001 - report any failure to the caller
+                message += f'; pose graph FAILED ({error})'
+        response.success, response.message = saved, message
         return response
 
     # ------------------------------------------------------------------ main loop
@@ -269,6 +359,13 @@ class FrontierExplorer(Node):
             self.distance_driven += math.hypot(robot[0] - self.last_xy[0],
                                                robot[1] - self.last_xy[1])
         self.last_xy = robot
+
+        if (self.state == EXPLORING and self.autosave_period > 0.0 and
+                self.last_save_time is not None and
+                self.now_s() - self.last_save_time >= self.autosave_period):
+            # Count the attempt even if it fails, so a broken path doesn't retry every cycle
+            self.last_save_time = self.now_s()
+            self.save_map('autosave')
 
         grid = GridMap(self.map)
         frontiers = self.find_frontiers(grid, robot)
@@ -407,7 +504,7 @@ class FrontierExplorer(Node):
             f'EXPLORATION COMPLETE ({self.strategy}): {elapsed:.0f} s, '
             f'drove {self.distance_driven:.1f} m, mapped {mapped_area:.1f} m^2 of free space, '
             f'{self.goals_sent} goals, {len(self.blacklist)} blacklisted')
-        self.save_map()
+        self.save_map('exploration complete')
 
         robot = self.robot_xy()
         if not self.return_to_start or self.start_xy is None:
@@ -800,16 +897,67 @@ class FrontierExplorer(Node):
 
     # ------------------------------------------------------------------ helpers
 
-    def save_map(self):
+    def save_map(self, reason, return_future=False, with_pose_graph=True):
+        """Write the latest /map as <path>.pgm/.yaml and ask slam_toolbox for its pose graph.
+
+        Returns (saved, message), or (saved, message, pose_graph_future) if return_future.
+        The pose graph result is logged when slam_toolbox answers.
+        """
+        def done(saved, message, future=None):
+            return (saved, message, future) if return_future else (saved, message)
+
         if not self.save_map_path:
+            return done(False, 'map saving is disabled (save_map_path is empty)')
+        if self.map is None:
+            self.get_logger().warn('No /map received yet, nothing to save')
+            return done(False, 'no /map received yet')
+        path = os.path.abspath(os.path.expanduser(self.save_map_path))
+        try:
+            # Missing folders are created; slam_toolbox doesn't do that for the pose graph
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            write_map_files(self.map, path)
+        except OSError as error:
+            self.get_logger().error(f'Saving the map to {path}.pgm/.yaml failed: {error}')
+            return done(False, f'saving the map failed: {error}')
+        self.last_save_time = self.now_s()
+        self.get_logger().info(f'Map saved ({reason}) to {path}.pgm/.yaml')
+        message = f'map saved to {path}.pgm/.yaml'
+
+        future = None
+        if with_pose_graph:
+            if self.serialize_client.service_is_ready():
+                request = SerializePoseGraph.Request()
+                request.filename = path
+                future = self.serialize_client.call_async(request)
+                future.add_done_callback(lambda f: self.log_pose_graph_result(f, path))
+            else:
+                self.get_logger().warn('slam_toolbox/serialize_map not available, pose graph '
+                                       'not saved')
+                message += '; pose graph not saved (slam_toolbox not available)'
+        return done(True, message, future)
+
+    def log_pose_graph_result(self, future, path):
+        try:
+            response = future.result()
+        except Exception as error:  # noqa: BLE001 - any failure of the call is just logged
+            self.get_logger().error(f'Saving the pose graph to {path}.posegraph failed: {error}')
             return
-        if not self.save_map_client.service_is_ready():
-            self.get_logger().warn('slam_toolbox/save_map not available, map not saved')
+        if response.result == SerializePoseGraph.Response.RESULT_SUCCESS:
+            self.get_logger().info(f'Pose graph saved to {path}.posegraph/.data')
+        else:
+            self.get_logger().error(f'Saving the pose graph to {path}.posegraph failed '
+                                    f'(slam_toolbox result code {response.result})')
+
+    def save_map_on_shutdown(self):
+        """On Ctrl+C: save only if exploration was interrupted mid-run.
+
+        After a completed or stopped exploration the map was already saved, and saving
+        every shutdown would overwrite a good map with whatever a later session saw.
+        slam_toolbox is shutting down at the same time, so only the .pgm/.yaml is written.
+        """
+        if self.state != EXPLORING:
             return
-        request = SaveMap.Request()
-        request.name.data = self.save_map_path
-        self.save_map_client.call_async(request)
-        self.get_logger().info(f'Saving map to {self.save_map_path}.pgm/.yaml')
+        self.save_map('shutdown during exploration', with_pose_graph=False)
 
     def robot_pose(self):
         """(x, y, yaw) of the robot in the global frame, or None."""
@@ -887,9 +1035,11 @@ def main():
     node = FrontierExplorer()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        # Ctrl+C (or ros2 launch shutting down): keep the progress of an unfinished run
+        node.save_map_on_shutdown()
         node.destroy_node()
         rclpy.try_shutdown()
 
